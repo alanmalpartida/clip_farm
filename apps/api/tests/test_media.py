@@ -1,6 +1,9 @@
+import shutil
 from types import SimpleNamespace
 
+import cv2
 import pysubs2
+import pytest
 
 from app.services import media
 from app.services.media import create_ass_captions
@@ -170,3 +173,37 @@ def test_sequence_image_uses_the_render_segments_local_clock(tmp_path, monkeypat
     assert command[command.index("-i", command.index("-i") + 1) + 1] == str(image)
     filters = command[command.index("-filter_complex") + 1]
     assert "enable='between(t,0.500,1.500)'" in filters
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="FFmpeg is required")
+def test_subtitle_text_in_braces_is_burned_in(tmp_path) -> None:
+    captions = tmp_path / "captions.ass"
+    segment = SimpleNamespace(start_ms=0, end_ms=1000, text="{sponsored}")
+    create_ass_captions(
+        segments=[segment],
+        trim_start_ms=0,
+        trim_end_ms=1000,
+        style_name="bold",
+        position="middle",
+        output=captions,
+    )
+
+    frame = tmp_path / "frame.png"
+    media.run_command(
+        [
+            "ffmpeg",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=black:s=1080x1920:d=1",
+            "-vf",
+            f"ass={captions}",
+            "-frames:v",
+            "1",
+            str(frame),
+        ]
+    )
+
+    image = cv2.imread(str(frame), cv2.IMREAD_GRAYSCALE)
+    assert (image > 200).sum() > 500
