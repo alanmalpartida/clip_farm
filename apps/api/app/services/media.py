@@ -42,6 +42,11 @@ def validate_overlay_image(path: Path) -> None:
         raise MediaProcessingError("Images must be no larger than 8192 px or 40 megapixels")
 
 
+def _ensure_directory(path: Path) -> None:
+    """Create a directory ffmpeg would otherwise fail to write into."""
+    path.mkdir(parents=True, exist_ok=True)
+
+
 def run_command(
     command: list[str], *, should_cancel: Callable[[], bool] | None = None
 ) -> subprocess.CompletedProcess[str]:
@@ -547,6 +552,8 @@ def render_vertical(
     progress: Callable[[int], None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
 ) -> None:
+    _ensure_directory(output.parent)
+    _ensure_directory(temp_dir)
     duration_seconds = (end_ms - start_ms) / 1000
     captions_path = temp_dir / "captions.ass"
     has_captions = captions_enabled and create_ass_captions(
@@ -659,7 +666,11 @@ def render_vertical(
                 f"[{current}]ass={titles_path}:fontsdir={fonts.FONTS_DIR}[titled]"
             )
             current = "titled"
-        return current
+        # scale and crop keep a sample aspect a hair off 1:1 (measured
+        # 10240:10239 on a 320×180 source). The frame is 1080×1920, but players
+        # that trust that ratio display it as 1920:3413 instead of 9:16.
+        filters.append(f"[{current}]setsar=1[square]")
+        return "square"
 
     if layout == "smart_crop":
         intermediate = temp_dir / "smart-crop-intermediate.mp4"
@@ -782,6 +793,7 @@ def replace_audio(
     `normalize_for_join` generates the silence exactly as it does for any Shot
     that has none.
     """
+    _ensure_directory(output.parent)
     duration_seconds = max(0, audio_end_ms - audio_start_ms) / 1000
     if not inspect_media(audio_source)["has_audio"]:
         shutil.copyfile(video, output)
@@ -894,6 +906,8 @@ def join_shots(
     if not shots:
         raise MediaProcessingError("A sequence needs at least one shot to render")
 
+    _ensure_directory(output.parent)
+    _ensure_directory(temp_dir)
     normalized = []
     for index, shot in enumerate(shots):
         if not shot.is_file():

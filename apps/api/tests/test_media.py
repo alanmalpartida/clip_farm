@@ -69,6 +69,37 @@ def test_caption_position_selects_matching_vertical_alignment(tmp_path) -> None:
         assert pysubs2.load(str(output)).styles["Default"].alignment == alignment
 
 
+def test_render_keeps_an_explicit_output_and_creates_missing_parents(tmp_path, monkeypatch) -> None:
+    """The output path is the file ffmpeg is asked to write, even if new."""
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"video")
+    commands: list[list[str]] = []
+    monkeypatch.setattr(
+        media, "run_command", lambda command, **_kwargs: commands.append(command)
+    )
+    output = tmp_path / "chosen" / "exact.mp4"
+
+    media.render_vertical(
+        source=source,
+        output=output,
+        temp_dir=tmp_path / "scratch",
+        layout="fit_background",
+        start_ms=0,
+        end_ms=1_000,
+        crop_center_x=50,
+        caption_segments=[],
+        captions_enabled=False,
+        caption_style="bold",
+        caption_position="bottom",
+        image_overlays=[],
+    )
+
+    assert output.parent.is_dir()
+    assert (tmp_path / "scratch").is_dir()
+    assert commands[0][-1] == str(output)
+    assert source.read_bytes() == b"video"
+
+
 def test_fitted_video_zoom_and_position_are_built_into_the_filter(tmp_path, monkeypatch) -> None:
     source = tmp_path / "source.mp4"
     source.write_bytes(b"video")

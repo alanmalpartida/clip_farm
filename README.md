@@ -85,7 +85,8 @@ React/Vite web app  ──HTTP──>  FastAPI + SQLite
 - `apps/api`: FastAPI, SQLAlchemy, Alembic, Huey, FFmpeg, Google Speech-to-Text, Gemini on Vertex AI, Instagram publishing, and Pytest.
 - `data/app.db`: application data.
 - `data/queue.db`: durable background-job state.
-- `data/projects`, `data/batches`, `data/storage`, and `data/layer-profiles`: Source Videos, previews, images, and finished files.
+- `data/projects`, `data/batches`, `data/storage`, and `data/layer-profiles`: Source Videos, previews, and images.
+- `data/output/<source-name>/<YYYY-MM-DD>/`: finished clips, grouped by source name and the UTC day they were rendered. Source Videos stay in `data/projects`.
 
 SQLite and local media storage make this a single-host application. The API and worker must share the same persistent filesystem.
 

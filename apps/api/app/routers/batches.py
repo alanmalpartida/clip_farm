@@ -38,6 +38,7 @@ from app.schemas import (
     ShotCreate,
     ShotUpdate,
 )
+from app.services.clip_output import output_root_from_settings, remove_organized_clips
 from app.services.upload import UploadRejected, clip_title, source_suffix, store_source_video
 from app.services.sequence_layers import sync_sequence_end_layers
 from app.tasks import import_upload_task, render_sequence_task
@@ -121,6 +122,14 @@ def delete_batch(batch_id: str, session: Session = Depends(get_db)) -> DeletionO
     clip_ids = [clip.id for clip in clips]
     batches_dir = getattr(settings, "batches_dir", None)
     batch_dir = batches_dir / batch.id if batches_dir is not None else None
+    finished = [
+        Path(sequence_render.path)
+        for sequence_render in batch.sequence_renders
+        if sequence_render.path
+    ]
+    finished.extend(
+        Path(render.path) for clip in clips for render in clip.renders if render.path
+    )
     for clip in clips:
         session.delete(clip)
     session.delete(batch)
@@ -129,6 +138,7 @@ def delete_batch(batch_id: str, session: Session = Depends(get_db)) -> DeletionO
         remove_project_files(clip_id)
     if batch_dir is not None:
         shutil.rmtree(batch_dir, ignore_errors=True)
+    remove_organized_clips(finished, output_root=output_root_from_settings(settings))
     return DeletionOut(deleted=len(clip_ids))
 
 

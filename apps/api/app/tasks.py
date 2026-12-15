@@ -37,6 +37,7 @@ from app.services.media import (
 from app.services.sequence import plan_sequence
 from app.services.sequence_layers import sync_sequence_end_layers
 from app.services.batch_media import media_in_span
+from app.services.clip_output import output_root_from_settings, place_finished_clip
 from app.services.titles import titles_in_span
 from app.services.transcription import TranscriptionError, transcribe_audio
 from app.services.x_download import download_x_video, extract_post_caption
@@ -322,6 +323,10 @@ def render_project_task(project_id: str, render_id: str, job_id: str) -> None:
             project_dir = settings.projects_dir / project.id
             render_dir = project_dir / "renders" / render.id
             render_dir.mkdir(parents=True, exist_ok=True)
+            # Scratch stays per Render. The finished file is moved into the
+            # dated output folders only after it validates, so a failure here
+            # never lands a broken clip next to good ones, and the Source Video
+            # is never moved.
             output = render_dir / "clip-farm-vertical.mp4"
 
             def report_crop(percent: int) -> None:
@@ -356,6 +361,14 @@ def render_project_task(project_id: str, render_id: str, job_id: str) -> None:
             metadata = inspect_media(output)
             if metadata["width"] != 1080 or metadata["height"] != 1920:
                 raise RuntimeError("The render did not produce a 1080x1920 output")
+            output = place_finished_clip(
+                output,
+                source_name=project.title,
+                filename="clip-farm-vertical.mp4",
+                root=output_root_from_settings(settings),
+                when=_now(),
+                disambiguator=render.id,
+            )
             render.path = str(output)
             render.checksum = sha256_file(output)
             render.size_bytes = output.stat().st_size
@@ -540,6 +553,16 @@ def render_sequence_task(batch_id: str, sequence_render_id: str) -> None:
             for shot_output in rendered:
                 shot_output.unlink(missing_ok=True)
 
+            # Same rule as a single Clip: the finished file leaves the scratch
+            # directory, and the Source Videos stay where they were imported.
+            output = place_finished_clip(
+                output,
+                source_name=batch.name,
+                filename="clip-farm-sequence.mp4",
+                root=output_root_from_settings(settings),
+                when=_now(),
+                disambiguator=sequence_render.id,
+            )
             sequence_render.path = str(output)
             sequence_render.checksum = sha256_file(output)
             sequence_render.size_bytes = output.stat().st_size

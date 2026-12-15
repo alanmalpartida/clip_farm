@@ -11,7 +11,7 @@ from starlette.datastructures import Headers, UploadFile
 
 from app.routers import _helpers, batches as batches_router, projects as projects_router
 from app.database import Base
-from app.models import Artifact, Batch, Job, Project
+from app.models import Artifact, Batch, Job, Project, SequenceRender
 from app.schemas import BatchCreate, BatchUpdate
 
 
@@ -172,6 +172,28 @@ def test_deleting_a_batch_removes_its_clips_and_media(tmp_path, monkeypatch) -> 
     assert session.get(Batch, batch.id) is None
     assert session.scalars(select(Project)).all() == []
     assert not (tmp_path / "projects" / clip_id).exists()
+    session.close()
+
+
+def test_deleting_a_batch_removes_its_organized_export(tmp_path, monkeypatch) -> None:
+    session = make_session(tmp_path)
+    use_projects_dir(monkeypatch, tmp_path)
+    output_dir = tmp_path / "output"
+    batches_router.settings.output_dir = output_dir
+    batch = batches_router.create_batch(BatchCreate(name="Monday"), session)
+    finished = output_dir / "Monday" / "2026-12-15" / "clip-farm-sequence.mp4"
+    finished.parent.mkdir(parents=True)
+    finished.write_bytes(b"render")
+    source = tmp_path / "keep-source.mp4"
+    source.write_bytes(b"original")
+    session.add(SequenceRender(batch_id=batch.id, path=str(finished), status="complete"))
+    session.commit()
+
+    batches_router.delete_batch(batch.id, session)
+
+    assert not finished.exists()
+    assert not (output_dir / "Monday").exists()
+    assert source.read_bytes() == b"original"
     session.close()
 
 
