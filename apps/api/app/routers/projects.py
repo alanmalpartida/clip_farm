@@ -31,6 +31,7 @@ from app.schemas import (
     SocialCaptionUpdate,
 )
 from app.services.caption_rewrite import CaptionRewriteError, rewrite_social_caption
+from app.services.clip_output import output_root_from_settings, remove_organized_clips
 from app.services.media import MediaProcessingError, validate_overlay_image
 from app.services.sequence_layers import sync_sequence_end_layers
 from app.services.x_download import normalize_x_post_url
@@ -110,11 +111,18 @@ def delete_all_projects(session: Session = Depends(get_db)) -> DeletionOut:
     for project in projects:
         ensure_project_can_be_deleted(project)
     project_ids = [project.id for project in projects]
+    finished = [
+        Path(render.path)
+        for project in projects
+        for render in project.renders
+        if render.path
+    ]
     for project in projects:
         session.delete(project)
     session.commit()
     for project_id in project_ids:
         remove_project_files(project_id)
+    remove_organized_clips(finished, output_root=output_root_from_settings(settings))
     return DeletionOut(deleted=len(project_ids))
 
 
@@ -128,12 +136,14 @@ def delete_project(project_id: str, session: Session = Depends(get_db)) -> Delet
     project = get_project_or_404(session, project_id)
     ensure_project_can_be_deleted(project)
     batch_id = project.batch_id
+    finished = [Path(render.path) for render in project.renders if render.path]
     session.delete(project)
     session.flush()
     if batch_id:
         sync_sequence_end_layers(session, batch_id)
     session.commit()
     remove_project_files(project_id)
+    remove_organized_clips(finished, output_root=output_root_from_settings(settings))
     return DeletionOut(deleted=1)
 
 

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.routers import _helpers, projects as projects_router
 from app.database import Base
-from app.models import Artifact, CaptionSegment, Job, Project
+from app.models import Artifact, CaptionSegment, Job, Project, Render
 
 
 def make_session(tmp_path) -> Session:
@@ -78,6 +78,46 @@ def test_clear_all_projects_removes_every_video(tmp_path, monkeypatch) -> None:
 
     assert result.deleted == 2
     assert session.scalars(select(Project)).all() == []
+    session.close()
+
+
+def test_deleting_a_clip_removes_its_organized_render_only(tmp_path, monkeypatch) -> None:
+    session = make_session(tmp_path)
+    projects_dir = tmp_path / "projects"
+    output_dir = tmp_path / "output"
+    media_dir = projects_dir / "one"
+    media_dir.mkdir(parents=True)
+    source = media_dir / "source.mp4"
+    source.write_bytes(b"original")
+    finished = output_dir / "Video-one" / "2026-12-15" / "clip-farm-vertical.mp4"
+    finished.parent.mkdir(parents=True)
+    finished.write_bytes(b"render")
+    unrelated = tmp_path / "keep.mp4"
+    unrelated.write_bytes(b"keep")
+    configured = SimpleNamespace(projects_dir=projects_dir, output_dir=output_dir)
+    monkeypatch.setattr(_helpers, "settings", configured)
+    monkeypatch.setattr(projects_router, "settings", configured)
+    project = add_project(session, "one")
+    session.add(
+        Render(
+            project_id=project.id,
+            path=str(finished),
+            layout="fit_background",
+            trim_start_ms=0,
+            trim_end_ms=1000,
+            captions_enabled=False,
+            caption_style="bold",
+        )
+    )
+    session.commit()
+
+    projects_router.delete_project("one", session)
+
+    assert not finished.exists()
+    assert not (output_dir / "Video-one").exists()
+    assert output_dir.is_dir()
+    assert not media_dir.exists()
+    assert unrelated.read_bytes() == b"keep"
     session.close()
 
 

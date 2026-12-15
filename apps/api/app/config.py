@@ -83,6 +83,15 @@ class Settings(BaseSettings):
         return self.data_dir / "layer-profiles"
 
     @property
+    def output_dir(self) -> Path:
+        """Finished Renders, grouped by source name and the UTC day they rendered.
+
+        Source Videos stay under ``projects_dir``. This tree is only the files
+        an operator would look through to find a clip.
+        """
+        return self.data_dir / "output"
+
+    @property
     def allowed_origins(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
@@ -114,6 +123,7 @@ class Settings(BaseSettings):
         self.batches_dir.mkdir(parents=True, exist_ok=True)
         self.storage_dir.mkdir(parents=True, exist_ok=True)
         self.layer_profiles_dir.mkdir(parents=True, exist_ok=True)
+        self.output_dir.mkdir(parents=True, exist_ok=True)
 
 
 @lru_cache

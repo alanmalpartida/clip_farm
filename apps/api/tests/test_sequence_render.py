@@ -7,6 +7,7 @@ playable file whose audio has drifted away from its video. See ADR 0003.
 
 import shutil
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -930,6 +931,7 @@ def test_exporting_a_covered_sequence_produces_one_playable_video(tmp_path) -> N
         session.commit()
         batch_id, render_id = batch.id, sequence_render.id
 
+    source_sizes = {path: path.stat().st_size for path in sources.values()}
     settings = SimpleNamespace(batches_dir=tmp_path / "batches")
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(tasks, "SessionLocal", factory)
@@ -943,6 +945,12 @@ def test_exporting_a_covered_sequence_produces_one_playable_video(tmp_path) -> N
     output = Path(finished.path)
     metadata = inspect_media(output)
     assert (metadata["width"], metadata["height"]) == (1080, 1920)
+    assert output.parent.name == datetime.now(timezone.utc).date().isoformat()
+    assert output.parent.parent.name == "Monday"
+    assert output.parent.parent.parent.name == "output"
+    for path, size in source_sizes.items():
+        assert path.is_file()
+        assert path.stat().st_size == size
     # Covering does not change how long the sequence runs: 1s base, 1s cover,
     # 2s base.
     assert abs(metadata["duration_ms"] - 4_000) < 150
