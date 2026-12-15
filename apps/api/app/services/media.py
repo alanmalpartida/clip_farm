@@ -278,7 +278,7 @@ def create_ass_captions(
             pysubs2.SSAEvent(
                 start=start - trim_start_ms,
                 end=end - trim_start_ms,
-                text=text.replace("\n", "\\N"),
+                text=_ass_text(text, uppercase=False),
                 style="Default",
             )
         )
